@@ -120,7 +120,7 @@ extension HTTP.Server {
                             throw HTTP.StreamIdentifierError.missing
                         }
 
-                        return .init(
+                        return HTTP.Stream.init(
                             frames: try .init(
                                 wrappingChannelSynchronously: stream,
                                 configuration: .init()
@@ -128,6 +128,20 @@ extension HTTP.Server {
                             id: id
                         )
                     }
+                }.map { (negotiation) in
+                    //  Bound stalled TLS/ALPN handshakes so they cannot indefinitely occupy
+                    //  concurrency slots in `iterate(concurrently:)`.
+                    let timeout: Scheduled<Void> = channel.eventLoop.scheduleTask(
+                        in: .seconds(10)
+                    ) {
+                        channel.close(promise: nil)
+                    }
+
+                    negotiation.whenComplete { _ in
+                        timeout.cancel()
+                    }
+
+                    return negotiation
                 }
             }
         } else {
@@ -162,8 +176,6 @@ extension HTTP.Server {
         try await listener.executeThenClose {
             try await $0.iterate(concurrently: 60) {
                 do {
-                    let firewall: IP.Firewall? = policy?.load()
-
                     switch try await $0.get() {
                     case .http1_1(let connection):
                         guard
@@ -174,7 +186,7 @@ extension HTTP.Server {
                             return
                         }
 
-                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, in: firewall)
+                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, using: policy)
 
                         handler:
                         do {
@@ -204,7 +216,7 @@ extension HTTP.Server {
                             return
                         }
 
-                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, in: firewall)
+                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, using: policy)
 
                         do {
                             try await self.handle(
