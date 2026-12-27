@@ -162,8 +162,6 @@ extension HTTP.Server {
         try await listener.executeThenClose {
             try await $0.iterate(concurrently: 60) {
                 do {
-                    let firewall: IP.Firewall? = policy?.load()
-
                     switch try await $0.get() {
                     case .http1_1(let connection):
                         guard
@@ -174,7 +172,7 @@ extension HTTP.Server {
                             return
                         }
 
-                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, in: firewall)
+                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, using: policy)
 
                         handler:
                         do {
@@ -204,7 +202,7 @@ extension HTTP.Server {
                             return
                         }
 
-                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, in: firewall)
+                        let client: HTTP.ServerRequest.Origin = .lookup(ip: ip, using: policy)
 
                         do {
                             try await self.handle(

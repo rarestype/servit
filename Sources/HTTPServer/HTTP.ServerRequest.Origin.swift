@@ -29,9 +29,9 @@ extension HTTP.ServerRequest {
     }
 }
 extension HTTP.ServerRequest.Origin {
-    static func lookup(ip: IP.V6, in firewall: IP.Firewall?) -> Self {
+    static func lookup(ip: IP.V6, using policy: (any HTTP.ServerPolicy)?) -> Self {
         guard
-        let firewall: IP.Firewall else {
+        let firewall: IP.Firewall = policy?.load() else {
             return .init(ip: ip, unknown: true)
         }
 
